@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { trackEvent } from "../lib/firebase";
+import { VOLATILITY_THRESHOLD } from "../lib/constants";
 import WhatIfSimulator from "./WhatIfSimulator";
 import { useBettingSlip } from "../context/BettingSlipContext";
 import Toast from "./Toast";
@@ -27,9 +28,10 @@ interface Props {
   market: Market;
   walletAddress: string | null;
   onBetPlaced?: () => void;
+  odds?: number;
 }
 
-export default function MarketCard({ market, walletAddress, onBetPlaced }: Props) {
+export default function MarketCard({ market, walletAddress, onBetPlaced, odds }: Props) {
   const {
     outcomeIndex: selectedOutcome,
     amount,
@@ -47,6 +49,29 @@ export default function MarketCard({ market, walletAddress, onBetPlaced }: Props
     expectedPayout: number;
     currentPayout: number;
   } | null>(null);
+  const [pulseClass, setPulseClass] = useState<string>("");
+
+  const prevOddsRef = useRef<number | undefined>(undefined);
+
+  // Detect volatility and trigger pulse animation
+  useEffect(() => {
+    if (odds === undefined) return;
+
+    const prevOdds = prevOddsRef.current;
+    if (prevOdds !== undefined && prevOdds !== 0) {
+      const percentChange = Math.abs((odds - prevOdds) / prevOdds * 100);
+
+      if (percentChange > VOLATILITY_THRESHOLD) {
+        // Green for rising YES odds, red for falling
+        setPulseClass(odds > prevOdds ? "pulse-green" : "pulse-red");
+      }
+    }
+    prevOddsRef.current = odds;
+  }, [odds]);
+
+  const handleAnimationEnd = () => {
+    setPulseClass("");
+  };
 
   const { addBet } = useBettingSlip();
   const { state: trustlineState, pendingAsset, errorMessage: trustlineError,
@@ -148,7 +173,11 @@ export default function MarketCard({ market, walletAddress, onBetPlaced }: Props
   }
 
   return (
-    <div className="bg-gray-900 rounded-xl p-5 flex flex-col gap-3 border border-gray-800">
+    <div
+      className={`bg-gray-900 rounded-xl p-5 flex flex-col gap-3 border border-gray-800 ${pulseClass}`}
+      onAnimationEnd={handleAnimationEnd}
+      data-testid="market-card"
+    >
       {/* Trustline modal — rendered at card level, portal-like via fixed positioning */}
       <TrustlineModal
         state={trustlineState}
